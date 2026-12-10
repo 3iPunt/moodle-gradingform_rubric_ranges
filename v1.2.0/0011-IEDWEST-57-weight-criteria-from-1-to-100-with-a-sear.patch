@@ -1,0 +1,366 @@
+From b4e603e05fd8d4ecc168cb4b1fab7d17db095fc2 Mon Sep 17 00:00:00 2001
+From: juanan <juanan@test.com>
+Date: Thu, 10 Dec 2026 10:58:40 +0100
+Subject: [PATCH 11/11] IEDWEST-57: weight criteria from 1 to 100 with a
+ searchable selector
+
+---
+ PATCHES.md                            |  8 +++-
+ amd/build/weights_editor.min.js       |  7 ++--
+ amd/build/weights_editor.min.js.map   |  2 +-
+ amd/src/weights_editor.js             | 55 ++++++++++++++++++++++++---
+ classes/local/weights.php             |  2 +-
+ db/install.xml                        |  2 +-
+ db/upgrade.php                        |  9 +++++
+ lang/en/gradingform_rubric_ranges.php |  4 +-
+ tests/backup_restore_test.php         |  6 +--
+ tests/local/weights_test.php          | 10 +++--
+ tests/renderer_test.php               | 12 ++++--
+ version.php                           |  4 +-
+ 12 files changed, 94 insertions(+), 27 deletions(-)
+
+diff --git a/PATCHES.md b/PATCHES.md
+index 712933a..9d392fc 100644
+--- a/PATCHES.md
++++ b/PATCHES.md
+@@ -16,7 +16,7 @@ Every feature is **disabled by default**. With all of them disabled the plugin b
+ |---|---|
+ | Upstream branch | `MOODLE_402_STABLE` |
+ | Upstream commit | `2aece39` (release `2024112200`) |
+-| Fork version | `2024112202` / `2024112200-ied2` (v1.1.0; v1.0.0 was `2024112201` / `2024112200-ied1`) |
++| Fork version | `2024112203` / `2024112200-ied3` (v1.2.0; v1.1.0 was `2024112202` / `2024112200-ied2`, v1.0.0 was `2024112201` / `2024112200-ied1`) |
+ | Moodle | 4.5 LTS only (`requires = 2024100700`, `supported = [405, 405]`): the fork is only tested on 4.5 |
+ 
+ ## Patch series
+@@ -35,6 +35,7 @@ One commit per task, applied in order:
+ | `0008-T7-…` | PHPUnit tests of the IED extension |
+ | `0009-T8-…` | QA hardening: Moodle 4.5 only, escaping, end to end gradebook test, coding style of the fork lines, setup guide |
+ | `0010-T9-…` | v1.1.0: publication with the marking workflow of mod_assign, validator corrections until publication, publication guard |
++| `0011-IEDWEST-57-…` | v1.2.0: criteria weights from 1 to 100 with a searchable selector in the rubric editor |
+ 
+ ## Setting up the extension (site administrator)
+ 
+@@ -128,7 +129,12 @@ Flags: `enableweighting`, `enablenumericgrading`, `enablevalidation`. Changes ma
+ 
+ ## Notes on criteria weighting
+ 
++- Weights go from 1 to 100 (1 to 10 until v1.1.0). Weights stored before v1.2.0 keep their value: the upgrade only
++  widens the column.
+ - Criteria without a stored weight weigh 1, so existing rubrics need no migration.
++- The rubric editor shows a searchable selector (`core/form-autocomplete`) over the native select, which is kept
++  for browsers without JavaScript. Clearing the selection saves the default weight (1), and the live percentages
++  count it the same way.
+ - Weights are only saved when they are submitted: disabling the feature keeps the configured weights.
+ - Changing a weight in a rubric already used for grading requires regrading.
+ - Enabling or disabling the feature does **not** recalculate grades already sent to the gradebook; it only
+diff --git a/amd/build/weights_editor.min.js b/amd/build/weights_editor.min.js
+index 448bca2..0b588ce 100644
+--- a/amd/build/weights_editor.min.js
++++ b/amd/build/weights_editor.min.js
+@@ -1,6 +1,6 @@
+-define("gradingform_rubric_ranges/weights_editor",["exports","core/str"],(function(_exports,_str){Object.defineProperty(_exports,"__esModule",{value:!0}),_exports.init=void 0;
++define("gradingform_rubric_ranges/weights_editor",["exports","core/form-autocomplete","core/str"],(function(_exports,_formAutocomplete,_str){var obj;
+ /**
+-   * IED extension: live weight percentages in the ranged rubric editor.
++   * IED extension: searchable weight selectors and live weight percentages in the ranged rubric editor.
+    *
+    * Works next to the upstream YUI editor (js/rubricrangeseditor.js) without modifying it:
+    * criteria added, duplicated or deleted by YUI are detected with a MutationObserver.
+@@ -8,7 +8,6 @@ define("gradingform_rubric_ranges/weights_editor",["exports","core/str"],(functi
+    * @module     gradingform_rubric_ranges/weights_editor
+    * @copyright  2026 Tresipunt
+    * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+-   */
+-const SELECTORS_WEIGHT="select.weightselect",SELECTORS_PERCENT=".weightpercent",SELECTORS_CRITERION="tr.criterion";let percentTemplate="{$a} %",decimalSeparator=".";const recalculate=root=>{const selects=Array.from(root.querySelectorAll(SELECTORS_WEIGHT)),total=selects.reduce(((sum,select)=>sum+(parseInt(select.value,10)||0)),0);selects.forEach((select=>{var _select$closest;const percent=null===(_select$closest=select.closest(".weight"))||void 0===_select$closest?void 0:_select$closest.querySelector(SELECTORS_PERCENT);if(percent){const weight=parseInt(select.value,10)||0,text=total?(value=>{const formatted=String(Math.round(10*value)/10).replace(".",decimalSeparator);return percentTemplate.replace("{$a}",formatted)})(weight/total*100):"";percent.textContent!==text&&(percent.textContent=text)}}))};_exports.init=name=>{const root=document.getElementById("rubric-".concat(name));if(!root)return;(0,_str.getStrings)([{key:"weightpercent",component:"gradingform_rubric_ranges",param:"{$a}"},{key:"decsep",component:"langconfig"}]).then((_ref=>{let[template,separator]=_ref;return percentTemplate=template,decimalSeparator=separator,recalculate(root),null})).catch((()=>{})),root.addEventListener("change",(e=>{e.target.matches(SELECTORS_WEIGHT)&&recalculate(root)})),root.addEventListener("click",(e=>{e.target.matches('input[type=submit][id$="-duplicate"]')?(((root,button)=>{var _button$closest;const source=null===(_button$closest=button.closest(SELECTORS_CRITERION))||void 0===_button$closest?void 0:_button$closest.querySelector(SELECTORS_WEIGHT),criteria=root.querySelectorAll(SELECTORS_CRITERION),target=criteria.length?criteria[criteria.length-1].querySelector(SELECTORS_WEIGHT):null;source&&target&&source!==target&&(target.value=source.value)})(root,e.target),recalculate(root)):e.target.matches('input[type=submit][id$="-addcriterion"]')&&recalculate(root)}));let scheduled=!1;new MutationObserver((()=>{scheduled||(scheduled=!0,setTimeout((()=>{scheduled=!1,recalculate(root)}),0))})).observe(root,{childList:!0,subtree:!0}),recalculate(root)}}));
++   */Object.defineProperty(_exports,"__esModule",{value:!0}),_exports.init=void 0,_formAutocomplete=(obj=_formAutocomplete)&&obj.__esModule?obj:{default:obj};const SELECTORS_WEIGHT="select.weightselect",SELECTORS_PERCENT=".weightpercent",SELECTORS_CRITERION="tr.criterion",enhanceSelects=root=>{root.querySelectorAll("".concat(SELECTORS_WEIGHT,":not([").concat("data-weight-enhanced","])")).forEach((select=>{select.setAttribute("data-weight-enhanced","1"),_formAutocomplete.default.enhance("#".concat(CSS.escape(select.id)),!1,"",(0,_str.getString)("weightsearch","gradingform_rubric_ranges"),!1,!0,(0,_str.getString)("weightnoselection","gradingform_rubric_ranges"),!0)}))};let percentTemplate="{$a} %",decimalSeparator=".";const recalculate=root=>{const selects=Array.from(root.querySelectorAll(SELECTORS_WEIGHT)),weightOf=select=>parseInt(select.value,10)||1,total=selects.reduce(((sum,select)=>sum+weightOf(select)),0);selects.forEach((select=>{var _select$closest;const percent=null===(_select$closest=select.closest(".weight"))||void 0===_select$closest?void 0:_select$closest.querySelector(SELECTORS_PERCENT);if(percent){const weight=weightOf(select),text=total?(value=>{const formatted=String(Math.round(10*value)/10).replace(".",decimalSeparator);return percentTemplate.replace("{$a}",formatted)})(weight/total*100):"";percent.textContent!==text&&(percent.textContent=text)}}))};_exports.init=name=>{const root=document.getElementById("rubric-".concat(name));if(!root)return;(0,_str.getStrings)([{key:"weightpercent",component:"gradingform_rubric_ranges",param:"{$a}"},{key:"decsep",component:"langconfig"}]).then((_ref=>{let[template,separator]=_ref;return percentTemplate=template,decimalSeparator=separator,recalculate(root),null})).catch((()=>{})),root.addEventListener("change",(e=>{e.target.matches(SELECTORS_WEIGHT)&&recalculate(root)})),root.addEventListener("click",(e=>{e.target.closest(".weight")?e.stopPropagation():e.target.matches('input[type=submit][id$="-duplicate"]')?(((root,button)=>{var _button$closest;const source=null===(_button$closest=button.closest(SELECTORS_CRITERION))||void 0===_button$closest?void 0:_button$closest.querySelector(SELECTORS_WEIGHT),criteria=root.querySelectorAll(SELECTORS_CRITERION),target=criteria.length?criteria[criteria.length-1].querySelector(SELECTORS_WEIGHT):null;source&&target&&source!==target&&(target.value=source.value)})(root,e.target),recalculate(root)):e.target.matches('input[type=submit][id$="-addcriterion"]')&&recalculate(root)}));let scheduled=!1;new MutationObserver((()=>{scheduled||(scheduled=!0,setTimeout((()=>{scheduled=!1,enhanceSelects(root),recalculate(root)}),0))})).observe(root,{childList:!0,subtree:!0}),enhanceSelects(root),recalculate(root)}}));
+ 
+ //# sourceMappingURL=weights_editor.min.js.map
+\ No newline at end of file
+diff --git a/amd/build/weights_editor.min.js.map b/amd/build/weights_editor.min.js.map
+index cfb5658..690557b 100644
+--- a/amd/build/weights_editor.min.js.map
++++ b/amd/build/weights_editor.min.js.map
+@@ -1 +1 @@
+-{"version":3,"file":"weights_editor.min.js","sources":["../src/weights_editor.js"],"sourcesContent":["// This file is part of Moodle - http://moodle.org/\n//\n// Moodle is free software: you can redistribute it and/or modify\n// it under the terms of the GNU General Public License as published by\n// the Free Software Foundation, either version 3 of the License, or\n// (at your option) any later version.\n//\n// Moodle is distributed in the hope that it will be useful,\n// but WITHOUT ANY WARRANTY; without even the implied warranty of\n// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n// GNU General Public License for more details.\n//\n// You should have received a copy of the GNU General Public License\n// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.\n\n/**\n * IED extension: live weight percentages in the ranged rubric editor.\n *\n * Works next to the upstream YUI editor (js/rubricrangeseditor.js) without modifying it:\n * criteria added, duplicated or deleted by YUI are detected with a MutationObserver.\n *\n * @module     gradingform_rubric_ranges/weights_editor\n * @copyright  2026 Tresipunt\n * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later\n */\n\nimport {getStrings} from 'core/str';\n\nconst SELECTORS = {\n    WEIGHT: 'select.weightselect',\n    PERCENT: '.weightpercent',\n    CRITERION: 'tr.criterion',\n};\n\n/** @type {string} Template of the percentage string, with a placeholder for the value. */\nlet percentTemplate = '{$a} %';\n\n/** @type {string} Decimal separator of the current language. */\nlet decimalSeparator = '.';\n\n/**\n * Formats a percentage with one decimal, removing trailing zeros.\n *\n * @param {Number} value\n * @returns {String}\n */\nconst formatPercent = (value) => {\n    const formatted = String(Math.round(value * 10) / 10).replace('.', decimalSeparator);\n    return percentTemplate.replace('{$a}', formatted);\n};\n\n/**\n * Recalculates the percentage of every criterion of the rubric.\n *\n * @param {HTMLElement} root the rubric editor container\n */\nconst recalculate = (root) => {\n    const selects = Array.from(root.querySelectorAll(SELECTORS.WEIGHT));\n    const total = selects.reduce((sum, select) => sum + (parseInt(select.value, 10) || 0), 0);\n    selects.forEach((select) => {\n        const percent = select.closest('.weight')?.querySelector(SELECTORS.PERCENT);\n        if (percent) {\n            const weight = parseInt(select.value, 10) || 0;\n            const text = total ? formatPercent(weight / total * 100) : '';\n            // Only write when changed: writing always would retrigger the MutationObserver endlessly.\n            if (percent.textContent !== text) {\n                percent.textContent = text;\n            }\n        }\n    });\n};\n\n/**\n * Copies the weight of the duplicated criterion to the new one (YUI creates it with the default weight).\n *\n * The YUI handler is attached to the button itself, so when the click bubbles here the new row already exists.\n *\n * @param {HTMLElement} root the rubric editor container\n * @param {HTMLElement} button the duplicate button\n */\nconst copyDuplicatedWeight = (root, button) => {\n    const source = button.closest(SELECTORS.CRITERION)?.querySelector(SELECTORS.WEIGHT);\n    const criteria = root.querySelectorAll(SELECTORS.CRITERION);\n    const target = criteria.length ? criteria[criteria.length - 1].querySelector(SELECTORS.WEIGHT) : null;\n    if (source && target && source !== target) {\n        target.value = source.value;\n    }\n};\n\n/**\n * Initialises the weights editor.\n *\n * @param {String} name the rubric editor element name\n */\nexport const init = (name) => {\n    const root = document.getElementById(`rubric-${name}`);\n    if (!root) {\n        return;\n    }\n\n    // Listeners are attached at once; the localised strings arrive later and trigger a new calculation.\n    getStrings([\n        {key: 'weightpercent', component: 'gradingform_rubric_ranges', param: '{$a}'},\n        {key: 'decsep', component: 'langconfig'},\n    ]).then(([template, separator]) => {\n        percentTemplate = template;\n        decimalSeparator = separator;\n        recalculate(root);\n        return null;\n    }).catch(() => {\n        // Keep the defaults.\n    });\n\n    root.addEventListener('change', (e) => {\n        if (e.target.matches(SELECTORS.WEIGHT)) {\n            recalculate(root);\n        }\n    });\n\n    // The YUI handlers are attached to the buttons themselves, so the DOM is already updated here.\n    root.addEventListener('click', (e) => {\n        if (e.target.matches('input[type=submit][id$=\"-duplicate\"]')) {\n            copyDuplicatedWeight(root, e.target);\n            recalculate(root);\n        } else if (e.target.matches('input[type=submit][id$=\"-addcriterion\"]')) {\n            recalculate(root);\n        }\n    });\n\n    // Any other change of the criteria (e.g. deletion, which happens after a confirmation dialog).\n    // A timeout is used instead of requestAnimationFrame, which does not run in pages that are not painted.\n    let scheduled = false;\n    const observer = new MutationObserver(() => {\n        if (!scheduled) {\n            scheduled = true;\n            setTimeout(() => {\n                scheduled = false;\n                recalculate(root);\n            }, 0);\n        }\n    });\n    observer.observe(root, {childList: true, subtree: true});\n\n    recalculate(root);\n};\n"],"names":["SELECTORS","percentTemplate","decimalSeparator","recalculate","root","selects","Array","from","querySelectorAll","total","reduce","sum","select","parseInt","value","forEach","percent","closest","_select$closest","querySelector","weight","text","formatted","String","Math","round","replace","formatPercent","textContent","name","document","getElementById","key","component","param","then","_ref","template","separator","catch","addEventListener","e","target","matches","button","source","_button$closest","criteria","length","copyDuplicatedWeight","scheduled","MutationObserver","setTimeout","observe","childList","subtree"],"mappings":";;;;;;;;;;;MA4BMA,iBACM,sBADNA,kBAEO,iBAFPA,oBAGS,mBAIXC,gBAAkB,SAGlBC,iBAAmB,UAkBjBC,YAAeC,aACXC,QAAUC,MAAMC,KAAKH,KAAKI,iBAAiBR,mBAC3CS,MAAQJ,QAAQK,QAAO,CAACC,IAAKC,SAAWD,KAAOE,SAASD,OAAOE,MAAO,KAAO,IAAI,GACvFT,QAAQU,SAASH,mCACPI,gCAAUJ,OAAOK,QAAQ,6CAAfC,gBAA2BC,cAAcnB,sBACrDgB,QAAS,OACHI,OAASP,SAASD,OAAOE,MAAO,KAAO,EACvCO,KAAOZ,MAjBFK,CAAAA,cACbQ,UAAYC,OAAOC,KAAKC,MAAc,GAARX,OAAc,IAAIY,QAAQ,IAAKxB,yBAC5DD,gBAAgByB,QAAQ,OAAQJ,YAeVK,CAAcP,OAASX,MAAQ,KAAO,GAEvDO,QAAQY,cAAgBP,OACxBL,QAAQY,YAAcP,yBA4BjBQ,aACXzB,KAAO0B,SAASC,gCAAyBF,WAC1CzB,gCAKM,CACP,CAAC4B,IAAK,gBAAiBC,UAAW,4BAA6BC,MAAO,QACtE,CAACF,IAAK,SAAUC,UAAW,gBAC5BE,MAAKC,WAAEC,SAAUC,uBAChBrC,gBAAkBoC,SAClBnC,iBAAmBoC,UACnBnC,YAAYC,MACL,QACRmC,OAAM,SAITnC,KAAKoC,iBAAiB,UAAWC,IACzBA,EAAEC,OAAOC,QAAQ3C,mBACjBG,YAAYC,SAKpBA,KAAKoC,iBAAiB,SAAUC,IACxBA,EAAEC,OAAOC,QAAQ,yCAzCA,EAACvC,KAAMwC,oCAC1BC,+BAASD,OAAO3B,QAAQjB,uDAAf8C,gBAAqC3B,cAAcnB,kBAC5D+C,SAAW3C,KAAKI,iBAAiBR,qBACjC0C,OAASK,SAASC,OAASD,SAASA,SAASC,OAAS,GAAG7B,cAAcnB,kBAAoB,KAC7F6C,QAAUH,QAAUG,SAAWH,SAC/BA,OAAO5B,MAAQ+B,OAAO/B,QAqClBmC,CAAqB7C,KAAMqC,EAAEC,QAC7BvC,YAAYC,OACLqC,EAAEC,OAAOC,QAAQ,4CACxBxC,YAAYC,aAMhB8C,WAAY,EACC,IAAIC,kBAAiB,KAC7BD,YACDA,WAAY,EACZE,YAAW,KACPF,WAAY,EACZ/C,YAAYC,QACb,OAGFiD,QAAQjD,KAAM,CAACkD,WAAW,EAAMC,SAAS,IAElDpD,YAAYC"}
+\ No newline at end of file
++{"version":3,"file":"weights_editor.min.js","sources":["../src/weights_editor.js"],"sourcesContent":["// This file is part of Moodle - http://moodle.org/\n//\n// Moodle is free software: you can redistribute it and/or modify\n// it under the terms of the GNU General Public License as published by\n// the Free Software Foundation, either version 3 of the License, or\n// (at your option) any later version.\n//\n// Moodle is distributed in the hope that it will be useful,\n// but WITHOUT ANY WARRANTY; without even the implied warranty of\n// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n// GNU General Public License for more details.\n//\n// You should have received a copy of the GNU General Public License\n// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.\n\n/**\n * IED extension: searchable weight selectors and live weight percentages in the ranged rubric editor.\n *\n * Works next to the upstream YUI editor (js/rubricrangeseditor.js) without modifying it:\n * criteria added, duplicated or deleted by YUI are detected with a MutationObserver.\n *\n * @module     gradingform_rubric_ranges/weights_editor\n * @copyright  2026 Tresipunt\n * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later\n */\n\nimport Autocomplete from 'core/form-autocomplete';\nimport {getString, getStrings} from 'core/str';\n\nconst SELECTORS = {\n    WEIGHT: 'select.weightselect',\n    PERCENT: '.weightpercent',\n    CRITERION: 'tr.criterion',\n};\n\n/**\n * @type {Number} Weight of a criterion without a selected weight, as weights::DEFAULT.\n *\n * The searchable selector lets the user clear the selection; the server then saves the default weight,\n * so the live percentages count it the same way.\n */\nconst DEFAULT_WEIGHT = 1;\n\n/** @type {string} Attribute that marks a weight select already turned into a searchable selector. */\nconst ENHANCED = 'data-weight-enhanced';\n\n/**\n * Turns the weight selects not yet enhanced into searchable selectors (1-100 options are too many to scroll).\n *\n * YUI builds new criteria from a text template, so they arrive as plain selects and are enhanced here too.\n * The native select stays in the page: it keeps the submitted value and works without JavaScript.\n *\n * @param {HTMLElement} root the rubric editor container\n */\nconst enhanceSelects = (root) => {\n    root.querySelectorAll(`${SELECTORS.WEIGHT}:not([${ENHANCED}])`).forEach((select) => {\n        // Marked before enhancing: enhancing changes the DOM, which calls the observer again.\n        select.setAttribute(ENHANCED, '1');\n        Autocomplete.enhance(\n            `#${CSS.escape(select.id)}`,\n            false,\n            '',\n            getString('weightsearch', 'gradingform_rubric_ranges'),\n            false,\n            true,\n            getString('weightnoselection', 'gradingform_rubric_ranges'),\n            true\n        );\n    });\n};\n\n/** @type {string} Template of the percentage string, with a placeholder for the value. */\nlet percentTemplate = '{$a} %';\n\n/** @type {string} Decimal separator of the current language. */\nlet decimalSeparator = '.';\n\n/**\n * Formats a percentage with one decimal, removing trailing zeros.\n *\n * @param {Number} value\n * @returns {String}\n */\nconst formatPercent = (value) => {\n    const formatted = String(Math.round(value * 10) / 10).replace('.', decimalSeparator);\n    return percentTemplate.replace('{$a}', formatted);\n};\n\n/**\n * Recalculates the percentage of every criterion of the rubric.\n *\n * @param {HTMLElement} root the rubric editor container\n */\nconst recalculate = (root) => {\n    const selects = Array.from(root.querySelectorAll(SELECTORS.WEIGHT));\n    const weightOf = (select) => parseInt(select.value, 10) || DEFAULT_WEIGHT;\n    const total = selects.reduce((sum, select) => sum + weightOf(select), 0);\n    selects.forEach((select) => {\n        const percent = select.closest('.weight')?.querySelector(SELECTORS.PERCENT);\n        if (percent) {\n            const weight = weightOf(select);\n            const text = total ? formatPercent(weight / total * 100) : '';\n            // Only write when changed: writing always would retrigger the MutationObserver endlessly.\n            if (percent.textContent !== text) {\n                percent.textContent = text;\n            }\n        }\n    });\n};\n\n/**\n * Copies the weight of the duplicated criterion to the new one (YUI creates it with the default weight).\n *\n * The YUI handler is attached to the button itself, so when the click bubbles here the new row already exists.\n *\n * @param {HTMLElement} root the rubric editor container\n * @param {HTMLElement} button the duplicate button\n */\nconst copyDuplicatedWeight = (root, button) => {\n    const source = button.closest(SELECTORS.CRITERION)?.querySelector(SELECTORS.WEIGHT);\n    const criteria = root.querySelectorAll(SELECTORS.CRITERION);\n    const target = criteria.length ? criteria[criteria.length - 1].querySelector(SELECTORS.WEIGHT) : null;\n    if (source && target && source !== target) {\n        target.value = source.value;\n    }\n};\n\n/**\n * Initialises the weights editor.\n *\n * @param {String} name the rubric editor element name\n */\nexport const init = (name) => {\n    const root = document.getElementById(`rubric-${name}`);\n    if (!root) {\n        return;\n    }\n\n    // Listeners are attached at once; the localised strings arrive later and trigger a new calculation.\n    getStrings([\n        {key: 'weightpercent', component: 'gradingform_rubric_ranges', param: '{$a}'},\n        {key: 'decsep', component: 'langconfig'},\n    ]).then(([template, separator]) => {\n        percentTemplate = template;\n        decimalSeparator = separator;\n        recalculate(root);\n        return null;\n    }).catch(() => {\n        // Keep the defaults.\n    });\n\n    root.addEventListener('change', (e) => {\n        if (e.target.matches(SELECTORS.WEIGHT)) {\n            recalculate(root);\n        }\n    });\n\n    // The YUI handlers are attached to the buttons themselves, so the DOM is already updated here.\n    root.addEventListener('click', (e) => {\n        if (e.target.closest('.weight')) {\n            // The weight lives in the description cell: YUI listens to clicks on the body and would switch the\n            // description to edit mode, taking the focus away from the weight selector.\n            e.stopPropagation();\n        } else if (e.target.matches('input[type=submit][id$=\"-duplicate\"]')) {\n            copyDuplicatedWeight(root, e.target);\n            recalculate(root);\n        } else if (e.target.matches('input[type=submit][id$=\"-addcriterion\"]')) {\n            recalculate(root);\n        }\n    });\n\n    // Any other change of the criteria (e.g. deletion, which happens after a confirmation dialog).\n    // A timeout is used instead of requestAnimationFrame, which does not run in pages that are not painted.\n    let scheduled = false;\n    const observer = new MutationObserver(() => {\n        if (!scheduled) {\n            scheduled = true;\n            setTimeout(() => {\n                scheduled = false;\n                // Runs after the click handlers, so a duplicated criterion is enhanced with the copied weight.\n                enhanceSelects(root);\n                recalculate(root);\n            }, 0);\n        }\n    });\n    observer.observe(root, {childList: true, subtree: true});\n\n    enhanceSelects(root);\n    recalculate(root);\n};\n"],"names":["SELECTORS","enhanceSelects","root","querySelectorAll","forEach","select","setAttribute","enhance","CSS","escape","id","percentTemplate","decimalSeparator","recalculate","selects","Array","from","weightOf","parseInt","value","total","reduce","sum","percent","closest","_select$closest","querySelector","weight","text","formatted","String","Math","round","replace","formatPercent","textContent","name","document","getElementById","key","component","param","then","_ref","template","separator","catch","addEventListener","e","target","matches","stopPropagation","button","source","_button$closest","criteria","length","copyDuplicatedWeight","scheduled","MutationObserver","setTimeout","observe","childList","subtree"],"mappings":";;;;;;;;;;oKA6BMA,iBACM,sBADNA,kBAEO,iBAFPA,oBAGS,eAsBTC,eAAkBC,OACpBA,KAAKC,2BAAoBH,kCAXZ,8BAWmDI,SAASC,SAErEA,OAAOC,aAbE,uBAaqB,+BACjBC,mBACLC,IAAIC,OAAOJ,OAAOK,MACtB,EACA,IACA,kBAAU,eAAgB,8BAC1B,GACA,GACA,kBAAU,oBAAqB,8BAC/B,WAMRC,gBAAkB,SAGlBC,iBAAmB,UAkBjBC,YAAeX,aACXY,QAAUC,MAAMC,KAAKd,KAAKC,iBAAiBH,mBAC3CiB,SAAYZ,QAAWa,SAASb,OAAOc,MAAO,KAtDjC,EAuDbC,MAAQN,QAAQO,QAAO,CAACC,IAAKjB,SAAWiB,IAAML,SAASZ,SAAS,GACtES,QAAQV,SAASC,mCACPkB,gCAAUlB,OAAOmB,QAAQ,6CAAfC,gBAA2BC,cAAc1B,sBACrDuB,QAAS,OACHI,OAASV,SAASZ,QAClBuB,KAAOR,MAlBFD,CAAAA,cACbU,UAAYC,OAAOC,KAAKC,MAAc,GAARb,OAAc,IAAIc,QAAQ,IAAKrB,yBAC5DD,gBAAgBsB,QAAQ,OAAQJ,YAgBVK,CAAcP,OAASP,MAAQ,KAAO,GAEvDG,QAAQY,cAAgBP,OACxBL,QAAQY,YAAcP,yBA4BjBQ,aACXlC,KAAOmC,SAASC,gCAAyBF,WAC1ClC,gCAKM,CACP,CAACqC,IAAK,gBAAiBC,UAAW,4BAA6BC,MAAO,QACtE,CAACF,IAAK,SAAUC,UAAW,gBAC5BE,MAAKC,WAAEC,SAAUC,uBAChBlC,gBAAkBiC,SAClBhC,iBAAmBiC,UACnBhC,YAAYX,MACL,QACR4C,OAAM,SAIT5C,KAAK6C,iBAAiB,UAAWC,IACzBA,EAAEC,OAAOC,QAAQlD,mBACjBa,YAAYX,SAKpBA,KAAK6C,iBAAiB,SAAUC,IACxBA,EAAEC,OAAOzB,QAAQ,WAGjBwB,EAAEG,kBACKH,EAAEC,OAAOC,QAAQ,yCA7CP,EAAChD,KAAMkD,oCAC1BC,+BAASD,OAAO5B,QAAQxB,uDAAfsD,gBAAqC5B,cAAc1B,kBAC5DuD,SAAWrD,KAAKC,iBAAiBH,qBACjCiD,OAASM,SAASC,OAASD,SAASA,SAASC,OAAS,GAAG9B,cAAc1B,kBAAoB,KAC7FqD,QAAUJ,QAAUI,SAAWJ,SAC/BA,OAAO9B,MAAQkC,OAAOlC,QAyClBsC,CAAqBvD,KAAM8C,EAAEC,QAC7BpC,YAAYX,OACL8C,EAAEC,OAAOC,QAAQ,4CACxBrC,YAAYX,aAMhBwD,WAAY,EACC,IAAIC,kBAAiB,KAC7BD,YACDA,WAAY,EACZE,YAAW,KACPF,WAAY,EAEZzD,eAAeC,MACfW,YAAYX,QACb,OAGF2D,QAAQ3D,KAAM,CAAC4D,WAAW,EAAMC,SAAS,IAElD9D,eAAeC,MACfW,YAAYX"}
+\ No newline at end of file
+diff --git a/amd/src/weights_editor.js b/amd/src/weights_editor.js
+index bb152d9..bb92c58 100644
+--- a/amd/src/weights_editor.js
++++ b/amd/src/weights_editor.js
+@@ -14,7 +14,7 @@
+ // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ /**
+- * IED extension: live weight percentages in the ranged rubric editor.
++ * IED extension: searchable weight selectors and live weight percentages in the ranged rubric editor.
+  *
+  * Works next to the upstream YUI editor (js/rubricrangeseditor.js) without modifying it:
+  * criteria added, duplicated or deleted by YUI are detected with a MutationObserver.
+@@ -24,7 +24,8 @@
+  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+  */
+ 
+-import {getStrings} from 'core/str';
++import Autocomplete from 'core/form-autocomplete';
++import {getString, getStrings} from 'core/str';
+ 
+ const SELECTORS = {
+     WEIGHT: 'select.weightselect',
+@@ -32,6 +33,42 @@ const SELECTORS = {
+     CRITERION: 'tr.criterion',
+ };
+ 
++/**
++ * @type {Number} Weight of a criterion without a selected weight, as weights::DEFAULT.
++ *
++ * The searchable selector lets the user clear the selection; the server then saves the default weight,
++ * so the live percentages count it the same way.
++ */
++const DEFAULT_WEIGHT = 1;
++
++/** @type {string} Attribute that marks a weight select already turned into a searchable selector. */
++const ENHANCED = 'data-weight-enhanced';
++
++/**
++ * Turns the weight selects not yet enhanced into searchable selectors (1-100 options are too many to scroll).
++ *
++ * YUI builds new criteria from a text template, so they arrive as plain selects and are enhanced here too.
++ * The native select stays in the page: it keeps the submitted value and works without JavaScript.
++ *
++ * @param {HTMLElement} root the rubric editor container
++ */
++const enhanceSelects = (root) => {
++    root.querySelectorAll(`${SELECTORS.WEIGHT}:not([${ENHANCED}])`).forEach((select) => {
++        // Marked before enhancing: enhancing changes the DOM, which calls the observer again.
++        select.setAttribute(ENHANCED, '1');
++        Autocomplete.enhance(
++            `#${CSS.escape(select.id)}`,
++            false,
++            '',
++            getString('weightsearch', 'gradingform_rubric_ranges'),
++            false,
++            true,
++            getString('weightnoselection', 'gradingform_rubric_ranges'),
++            true
++        );
++    });
++};
++
+ /** @type {string} Template of the percentage string, with a placeholder for the value. */
+ let percentTemplate = '{$a} %';
+ 
+@@ -56,11 +93,12 @@ const formatPercent = (value) => {
+  */
+ const recalculate = (root) => {
+     const selects = Array.from(root.querySelectorAll(SELECTORS.WEIGHT));
+-    const total = selects.reduce((sum, select) => sum + (parseInt(select.value, 10) || 0), 0);
++    const weightOf = (select) => parseInt(select.value, 10) || DEFAULT_WEIGHT;
++    const total = selects.reduce((sum, select) => sum + weightOf(select), 0);
+     selects.forEach((select) => {
+         const percent = select.closest('.weight')?.querySelector(SELECTORS.PERCENT);
+         if (percent) {
+-            const weight = parseInt(select.value, 10) || 0;
++            const weight = weightOf(select);
+             const text = total ? formatPercent(weight / total * 100) : '';
+             // Only write when changed: writing always would retrigger the MutationObserver endlessly.
+             if (percent.textContent !== text) {
+@@ -119,7 +157,11 @@ export const init = (name) => {
+ 
+     // The YUI handlers are attached to the buttons themselves, so the DOM is already updated here.
+     root.addEventListener('click', (e) => {
+-        if (e.target.matches('input[type=submit][id$="-duplicate"]')) {
++        if (e.target.closest('.weight')) {
++            // The weight lives in the description cell: YUI listens to clicks on the body and would switch the
++            // description to edit mode, taking the focus away from the weight selector.
++            e.stopPropagation();
++        } else if (e.target.matches('input[type=submit][id$="-duplicate"]')) {
+             copyDuplicatedWeight(root, e.target);
+             recalculate(root);
+         } else if (e.target.matches('input[type=submit][id$="-addcriterion"]')) {
+@@ -135,11 +177,14 @@ export const init = (name) => {
+             scheduled = true;
+             setTimeout(() => {
+                 scheduled = false;
++                // Runs after the click handlers, so a duplicated criterion is enhanced with the copied weight.
++                enhanceSelects(root);
+                 recalculate(root);
+             }, 0);
+         }
+     });
+     observer.observe(root, {childList: true, subtree: true});
+ 
++    enhanceSelects(root);
+     recalculate(root);
+ };
+diff --git a/classes/local/weights.php b/classes/local/weights.php
+index 5c58d93..686c146 100644
+--- a/classes/local/weights.php
++++ b/classes/local/weights.php
+@@ -34,7 +34,7 @@ final class weights {
+     const MIN = 1;
+ 
+     /** @var int Maximum weight. */
+-    const MAX = 10;
++    const MAX = 100;
+ 
+     /** @var int Weight of a criterion without stored weight. */
+     const DEFAULT = 1;
+diff --git a/db/install.xml b/db/install.xml
+index 381c5f2..9defd5b 100644
+--- a/db/install.xml
++++ b/db/install.xml
+@@ -55,7 +55,7 @@
+       <FIELDS>
+         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+         <FIELD NAME="criterionid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="The rubric criterion this weight belongs to"/>
+-        <FIELD NAME="weight" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="Relative weight of the criterion (1-10)"/>
++        <FIELD NAME="weight" TYPE="int" LENGTH="3" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="Relative weight of the criterion (1-100)"/>
+         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+diff --git a/db/upgrade.php b/db/upgrade.php
+index 9f6087a..0452a96 100755
+--- a/db/upgrade.php
++++ b/db/upgrade.php
+@@ -115,5 +115,14 @@ function xmldb_gradingform_rubric_ranges_upgrade($oldversion) {
+         upgrade_plugin_savepoint(true, 2024112201, 'gradingform', 'rubric_ranges');
+     }
+ 
++    if ($oldversion < 2024112203) {
++        // IED extension: weights go from 1-10 to 1-100. Stored weights keep their value on purpose.
++        $table = new xmldb_table('gradingform_rubric_ranges_w');
++        $field = new xmldb_field('weight', XMLDB_TYPE_INTEGER, '3', null, XMLDB_NOTNULL, null, '1', 'criterionid');
++        $dbman->change_field_precision($table, $field);
++
++        upgrade_plugin_savepoint(true, 2024112203, 'gradingform', 'rubric_ranges');
++    }
++
+     return true;
+ }
+diff --git a/lang/en/gradingform_rubric_ranges.php b/lang/en/gradingform_rubric_ranges.php
+index 3f38434..c371902 100644
+--- a/lang/en/gradingform_rubric_ranges.php
++++ b/lang/en/gradingform_rubric_ranges.php
+@@ -115,7 +115,7 @@ $string['enablenumericgrading_help'] = 'If enabled, the grader enters a numeric
+ $string['enablevalidation'] = 'Enable academic validation';
+ $string['enablevalidation_help'] = 'If enabled, users with the capability \'gradingform/rubric_ranges:validate\' can validate a grade once: the validator grade and feedback replace the teacher ones, which are kept in the validation history.';
+ $string['enableweighting'] = 'Enable criteria weighting';
+-$string['enableweighting_help'] = 'If enabled, every criterion has a weight from 1 to 10 and the final grade is the weighted average of the criteria. When all criteria have the same weight and maximum score the grade is the same as without weighting.';
++$string['enableweighting_help'] = 'If enabled, every criterion has a weight from 1 to 100 and the final grade is the weighted average of the criteria. When all criteria have the same weight and maximum score the grade is the same as without weighting.';
+ $string['eventgradepublicationblocked'] = 'Ranged rubric grade publication blocked';
+ $string['eventgradevalidated'] = 'Ranged rubric grade validated';
+ $string['eventgradevalidationupdated'] = 'Ranged rubric validated grade corrected';
+@@ -154,5 +154,7 @@ $string['validationoriginal'] = 'Original grade: {$a->grade} · {$a->level} · {
+ $string['validationoriginalremark'] = 'Original feedback: {$a}';
+ $string['validationpending'] = 'This grade is pending validation. Review it and click "Validate" to change the grade and feedback. Saving without validating keeps the teacher grade.';
+ $string['weight'] = 'Weight';
++$string['weightnoselection'] = 'No weight selected (weighs 1)';
+ $string['weightpercent'] = '{$a} %';
++$string['weightsearch'] = 'Search weight';
+ $string['weightsummary'] = 'Weight {$a->weight} · {$a->percent} %';
+diff --git a/tests/backup_restore_test.php b/tests/backup_restore_test.php
+index c407f92..5b7706c 100644
+--- a/tests/backup_restore_test.php
++++ b/tests/backup_restore_test.php
+@@ -96,7 +96,7 @@ final class backup_restore_test extends \advanced_testcase {
+     public function test_backup_restore(): void {
+         $this->resetAfterTest();
+         $this->set_flags(true, true, true);
+-        [$course, , , $controller, $assign] = $this->create_assign_with_rubric(null, ['C1' => 3, 'C2' => 1]);
++        [$course, , , $controller, $assign] = $this->create_assign_with_rubric(null, ['C1' => 100, 'C2' => 1]);
+         $ids = $this->criterion_ids($controller);
+         $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+         $validator = $this->create_validator($course);
+@@ -116,7 +116,7 @@ final class backup_restore_test extends \advanced_testcase {
+         [$newcontroller, $newcm] = $this->controller_of($newcourseid);
+         $newids = $this->criterion_ids($newcontroller);
+         $newdefinition = $newcontroller->get_definition(true);
+-        $this->assertSame(3, $newdefinition->rubric_criteria[$newids['C1']]['weight']);
++        $this->assertSame(100, $newdefinition->rubric_criteria[$newids['C1']]['weight']);
+         $this->assertSame(1, $newdefinition->rubric_criteria[$newids['C2']]['weight']);
+ 
+         $newassign = new \assign(\context_module::instance($newcm->id), $newcm, get_course($newcourseid));
+@@ -149,7 +149,7 @@ final class backup_restore_test extends \advanced_testcase {
+         $nousersid = $this->backup_restore($course->id, false);
+         [$nucontroller] = $this->controller_of($nousersid);
+         $nudefinition = $nucontroller->get_definition(true);
+-        $this->assertSame(['C1' => 3, 'C2' => 1], array_column($nudefinition->rubric_criteria, 'weight', 'description'));
++        $this->assertSame(['C1' => 100, 'C2' => 1], array_column($nudefinition->rubric_criteria, 'weight', 'description'));
+         [$insql, $params] = $GLOBALS['DB']->get_in_or_equal(array_keys($nudefinition->rubric_criteria));
+         $this->assertSame(0, validation_history::count_records_select("criterionid $insql", $params));
+     }
+diff --git a/tests/local/weights_test.php b/tests/local/weights_test.php
+index 23c0dc0..af5ec91 100644
+--- a/tests/local/weights_test.php
++++ b/tests/local/weights_test.php
+@@ -38,12 +38,14 @@ final class weights_test extends \advanced_testcase {
+     use \gradingform_rubric_ranges\ied_test_helper;
+ 
+     /**
+-     * Weights are normalised to 1-10.
++     * Weights are normalised to 1-100.
+      */
+     public function test_clamp(): void {
+         $this->assertSame(1, weights::clamp('abc'));
+         $this->assertSame(1, weights::clamp(0));
+-        $this->assertSame(10, weights::clamp(99));
++        $this->assertSame(99, weights::clamp(99));
++        $this->assertSame(100, weights::clamp(100));
++        $this->assertSame(100, weights::clamp(150));
+         $this->assertSame(4, weights::clamp('4'));
+     }
+ 
+@@ -86,8 +88,8 @@ final class weights_test extends \advanced_testcase {
+         $prepare = fn($value) => (function ($v) {
+             return $this->prepare_data($v);
+         })->call($element, $value);
+-        $data = $prepare(['criteria' => [5 => ['description' => 'x', 'weight' => 99, 'levels' => []]]]);
+-        $this->assertSame(10, $data['criteria'][5]['weight']);
++        $data = $prepare(['criteria' => [5 => ['description' => 'x', 'weight' => 150, 'levels' => []]]]);
++        $this->assertSame(100, $data['criteria'][5]['weight']);
+         $data = $prepare(['criteria' => [5 => ['description' => 'x', 'levels' => []]]]);
+         $this->assertArrayNotHasKey('weight', $data['criteria'][5]);
+     }
+diff --git a/tests/renderer_test.php b/tests/renderer_test.php
+index 7851630..81feb9b 100644
+--- a/tests/renderer_test.php
++++ b/tests/renderer_test.php
+@@ -74,10 +74,14 @@ final class renderer_test extends \advanced_testcase {
+         $this->set_flags(true, false, false);
+         [, , , $controller] = $this->create_assign_with_rubric(null, ['C1' => 3]);
+         $ids = $this->criterion_ids($controller);
+-        $this->assertStringContainsString(
+-            'name="rr[criteria][' . $ids['C1'] . '][weight]"',
+-            $this->render($controller, controller::DISPLAY_EDIT_FULL)
+-        );
++        $edit = $this->render($controller, controller::DISPLAY_EDIT_FULL);
++        $this->assertStringContainsString('name="rr[criteria][' . $ids['C1'] . '][weight]"', $edit);
++        // Options go from 1 to 100.
++        $this->assertSame(1, preg_match('/<select[^>]*weightselect[^>]*>(.*?)<\/select>/s', $edit, $matches));
++        $this->assertSame(100, substr_count($matches[1], '<option '));
++        $this->assertStringContainsString('<option value="1">1</option>', $matches[1]);
++        $this->assertStringContainsString('<option value="100">100</option>', $matches[1]);
++        $this->assertStringNotContainsString('value="101"', $matches[1]);
+         $this->assertStringContainsString('Weight 3 · 75 %', $this->render($controller, controller::DISPLAY_REVIEW));
+         $this->assertStringNotContainsString('class="weight"', $this->render($controller, controller::DISPLAY_VIEW));
+         $this->assertMatchesRegularExpression(
+diff --git a/version.php b/version.php
+index a893009..57909ce 100644
+--- a/version.php
++++ b/version.php
+@@ -25,8 +25,8 @@
+ defined('MOODLE_INTERNAL') || die();
+ 
+ $plugin->component = 'gradingform_rubric_ranges';
+-$plugin->version  = 2024112202;    // The current plugin version (Date: YYYYMMDDXX). IED fork: upstream + 2.
+-$plugin->release  = '2024112200-ied2'; // IED fork of upstream release 2024112200.
++$plugin->version  = 2024112203;    // The current plugin version (Date: YYYYMMDDXX). IED fork: upstream + 3.
++$plugin->release  = '2024112200-ied3'; // IED fork of upstream release 2024112200.
+ $plugin->requires = 2024100700;    // IED fork: requires Moodle 4.5 (the only version it is tested on).
+ $plugin->maturity = MATURITY_STABLE;
+ $plugin->supported = [405, 405];
+-- 
+2.39.2.windows.1
+

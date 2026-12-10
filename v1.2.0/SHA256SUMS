@@ -1,0 +1,12 @@
+70891e2616b4a68e2404eae50119ad78ce4f4022ba7d97660fb4fe398c8db6c2 *0001-T0-add-infrastructure-for-the-IED-extension.patch
+f36e5fd399652f74d209f713aa7ae10be3addc0c0aca59c4ddb7de8a94a8457c *0002-T1-add-criteria-weighting.patch
+25910ee54f9e028292470de4082a0da40b4fa0e04eda225aa9e747e5ec4da4f5 *0003-T2-add-numeric-grading-with-automatic-range-and-feed.patch
+a42d26a2497331310d436dc0bd351a36bd01ee7abdf9a3debd1820a8d92e8fad *0004-T3-add-academic-validation-with-history.patch
+02474760a5578504cb41928cb01ec3732c13ef6ef79f6ccd09d7dc0d4179688a *0005-T4-add-weighted-final-grade.patch
+20963d72cd059ee7d8127e6cad4b4beffda8c00505e005a27bc3856b73aa6c55 *0006-T5-add-backup-and-restore-of-weights-and-validation-.patch
+6c907c97606913cfc81f8257d5253604fdd4bc7f2673e76c5b76534c441622c3 *0007-T6-add-privacy-provider-for-the-IED-data.patch
+497267a4449c5c1ebd55e5f629ffe2ab71edf29d9666870c512b4b89c56c33e1 *0008-T7-add-PHPUnit-tests-of-the-IED-extension.patch
+e40dc888ddbcc43a8046ddb39a299b88019d4039c73d9caeb2cd147f3c212058 *0009-T8-QA-hardening-of-the-IED-extension.patch
+1080508cd2df0d6face454b7557d1117c8c96b6310f3b3f8ea1547e1e164c704 *0010-T9-validator-corrections-until-publication-and-publi.patch
+15bc7ea148034c8f0799e179ad2cd1df1ac749157b6282aa7eb8978d5150fd93 *0011-IEDWEST-57-weight-criteria-from-1-to-100-with-a-sear.patch
+6060b7804013166c8d4179c803007c66772ca4ab94aab7618c557eb14a9c9484 *PATCHES.md
