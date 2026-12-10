@@ -74,10 +74,14 @@ final class renderer_test extends \advanced_testcase {
         $this->set_flags(true, false, false);
         [, , , $controller] = $this->create_assign_with_rubric(null, ['C1' => 3]);
         $ids = $this->criterion_ids($controller);
-        $this->assertStringContainsString(
-            'name="rr[criteria][' . $ids['C1'] . '][weight]"',
-            $this->render($controller, controller::DISPLAY_EDIT_FULL)
-        );
+        $edit = $this->render($controller, controller::DISPLAY_EDIT_FULL);
+        $this->assertStringContainsString('name="rr[criteria][' . $ids['C1'] . '][weight]"', $edit);
+        // Options go from 1 to 100.
+        $this->assertSame(1, preg_match('/<select[^>]*weightselect[^>]*>(.*?)<\/select>/s', $edit, $matches));
+        $this->assertSame(100, substr_count($matches[1], '<option '));
+        $this->assertStringContainsString('<option value="1">1</option>', $matches[1]);
+        $this->assertStringContainsString('<option value="100">100</option>', $matches[1]);
+        $this->assertStringNotContainsString('value="101"', $matches[1]);
         $this->assertStringContainsString('Weight 3 · 75 %', $this->render($controller, controller::DISPLAY_REVIEW));
         $this->assertStringNotContainsString('class="weight"', $this->render($controller, controller::DISPLAY_VIEW));
         $this->assertMatchesRegularExpression(

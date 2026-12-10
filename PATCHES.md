@@ -16,7 +16,7 @@ Every feature is **disabled by default**. With all of them disabled the plugin b
 |---|---|
 | Upstream branch | `MOODLE_402_STABLE` |
 | Upstream commit | `2aece39` (release `2024112200`) |
-| Fork version | `2024112202` / `2024112200-ied2` (v1.1.0; v1.0.0 was `2024112201` / `2024112200-ied1`) |
+| Fork version | `2024112203` / `2024112200-ied3` (v1.2.0; v1.1.0 was `2024112202` / `2024112200-ied2`, v1.0.0 was `2024112201` / `2024112200-ied1`) |
 | Moodle | 4.5 LTS only (`requires = 2024100700`, `supported = [405, 405]`): the fork is only tested on 4.5 |
 
 ## Patch series
@@ -35,6 +35,7 @@ One commit per task, applied in order:
 | `0008-T7-…` | PHPUnit tests of the IED extension |
 | `0009-T8-…` | QA hardening: Moodle 4.5 only, escaping, end to end gradebook test, coding style of the fork lines, setup guide |
 | `0010-T9-…` | v1.1.0: publication with the marking workflow of mod_assign, validator corrections until publication, publication guard |
+| `0011-IEDWEST-57-…` | v1.2.0: criteria weights from 1 to 100 with a searchable selector in the rubric editor |
 
 ## Setting up the extension (site administrator)
 
@@ -128,7 +129,12 @@ Flags: `enableweighting`, `enablenumericgrading`, `enablevalidation`. Changes ma
 
 ## Notes on criteria weighting
 
+- Weights go from 1 to 100 (1 to 10 until v1.1.0). Weights stored before v1.2.0 keep their value: the upgrade only
+  widens the column.
 - Criteria without a stored weight weigh 1, so existing rubrics need no migration.
+- The rubric editor shows a searchable selector (`core/form-autocomplete`) over the native select, which is kept
+  for browsers without JavaScript. Clearing the selection saves the default weight (1), and the live percentages
+  count it the same way.
 - Weights are only saved when they are submitted: disabling the feature keeps the configured weights.
 - Changing a weight in a rubric already used for grading requires regrading.
 - Enabling or disabling the feature does **not** recalculate grades already sent to the gradebook; it only

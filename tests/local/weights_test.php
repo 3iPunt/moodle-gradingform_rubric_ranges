@@ -38,12 +38,14 @@ final class weights_test extends \advanced_testcase {
     use \gradingform_rubric_ranges\ied_test_helper;
 
     /**
-     * Weights are normalised to 1-10.
+     * Weights are normalised to 1-100.
      */
     public function test_clamp(): void {
         $this->assertSame(1, weights::clamp('abc'));
         $this->assertSame(1, weights::clamp(0));
-        $this->assertSame(10, weights::clamp(99));
+        $this->assertSame(99, weights::clamp(99));
+        $this->assertSame(100, weights::clamp(100));
+        $this->assertSame(100, weights::clamp(150));
         $this->assertSame(4, weights::clamp('4'));
     }
 
@@ -86,8 +88,8 @@ final class weights_test extends \advanced_testcase {
         $prepare = fn($value) => (function ($v) {
             return $this->prepare_data($v);
         })->call($element, $value);
-        $data = $prepare(['criteria' => [5 => ['description' => 'x', 'weight' => 99, 'levels' => []]]]);
-        $this->assertSame(10, $data['criteria'][5]['weight']);
+        $data = $prepare(['criteria' => [5 => ['description' => 'x', 'weight' => 150, 'levels' => []]]]);
+        $this->assertSame(100, $data['criteria'][5]['weight']);
         $data = $prepare(['criteria' => [5 => ['description' => 'x', 'levels' => []]]]);
         $this->assertArrayNotHasKey('weight', $data['criteria'][5]);
     }

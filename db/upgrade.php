@@ -115,5 +115,14 @@ function xmldb_gradingform_rubric_ranges_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2024112201, 'gradingform', 'rubric_ranges');
     }
 
+    if ($oldversion < 2024112203) {
+        // IED extension: weights go from 1-10 to 1-100. Stored weights keep their value on purpose.
+        $table = new xmldb_table('gradingform_rubric_ranges_w');
+        $field = new xmldb_field('weight', XMLDB_TYPE_INTEGER, '3', null, XMLDB_NOTNULL, null, '1', 'criterionid');
+        $dbman->change_field_precision($table, $field);
+
+        upgrade_plugin_savepoint(true, 2024112203, 'gradingform', 'rubric_ranges');
+    }
+
     return true;
 }

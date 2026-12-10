@@ -34,7 +34,7 @@ final class weights {
     const MIN = 1;
 
     /** @var int Maximum weight. */
-    const MAX = 10;
+    const MAX = 100;
 
     /** @var int Weight of a criterion without stored weight. */
     const DEFAULT = 1;

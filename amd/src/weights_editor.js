@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * IED extension: live weight percentages in the ranged rubric editor.
+ * IED extension: searchable weight selectors and live weight percentages in the ranged rubric editor.
  *
  * Works next to the upstream YUI editor (js/rubricrangeseditor.js) without modifying it:
  * criteria added, duplicated or deleted by YUI are detected with a MutationObserver.
@@ -24,12 +24,49 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {getStrings} from 'core/str';
+import Autocomplete from 'core/form-autocomplete';
+import {getString, getStrings} from 'core/str';
 
 const SELECTORS = {
     WEIGHT: 'select.weightselect',
     PERCENT: '.weightpercent',
     CRITERION: 'tr.criterion',
+};
+
+/**
+ * @type {Number} Weight of a criterion without a selected weight, as weights::DEFAULT.
+ *
+ * The searchable selector lets the user clear the selection; the server then saves the default weight,
+ * so the live percentages count it the same way.
+ */
+const DEFAULT_WEIGHT = 1;
+
+/** @type {string} Attribute that marks a weight select already turned into a searchable selector. */
+const ENHANCED = 'data-weight-enhanced';
+
+/**
+ * Turns the weight selects not yet enhanced into searchable selectors (1-100 options are too many to scroll).
+ *
+ * YUI builds new criteria from a text template, so they arrive as plain selects and are enhanced here too.
+ * The native select stays in the page: it keeps the submitted value and works without JavaScript.
+ *
+ * @param {HTMLElement} root the rubric editor container
+ */
+const enhanceSelects = (root) => {
+    root.querySelectorAll(`${SELECTORS.WEIGHT}:not([${ENHANCED}])`).forEach((select) => {
+        // Marked before enhancing: enhancing changes the DOM, which calls the observer again.
+        select.setAttribute(ENHANCED, '1');
+        Autocomplete.enhance(
+            `#${CSS.escape(select.id)}`,
+            false,
+            '',
+            getString('weightsearch', 'gradingform_rubric_ranges'),
+            false,
+            true,
+            getString('weightnoselection', 'gradingform_rubric_ranges'),
+            true
+        );
+    });
 };
 
 /** @type {string} Template of the percentage string, with a placeholder for the value. */
@@ -56,11 +93,12 @@ const formatPercent = (value) => {
  */
 const recalculate = (root) => {
     const selects = Array.from(root.querySelectorAll(SELECTORS.WEIGHT));
-    const total = selects.reduce((sum, select) => sum + (parseInt(select.value, 10) || 0), 0);
+    const weightOf = (select) => parseInt(select.value, 10) || DEFAULT_WEIGHT;
+    const total = selects.reduce((sum, select) => sum + weightOf(select), 0);
     selects.forEach((select) => {
         const percent = select.closest('.weight')?.querySelector(SELECTORS.PERCENT);
         if (percent) {
-            const weight = parseInt(select.value, 10) || 0;
+            const weight = weightOf(select);
             const text = total ? formatPercent(weight / total * 100) : '';
             // Only write when changed: writing always would retrigger the MutationObserver endlessly.
             if (percent.textContent !== text) {
@@ -119,7 +157,11 @@ export const init = (name) => {
 
     // The YUI handlers are attached to the buttons themselves, so the DOM is already updated here.
     root.addEventListener('click', (e) => {
-        if (e.target.matches('input[type=submit][id$="-duplicate"]')) {
+        if (e.target.closest('.weight')) {
+            // The weight lives in the description cell: YUI listens to clicks on the body and would switch the
+            // description to edit mode, taking the focus away from the weight selector.
+            e.stopPropagation();
+        } else if (e.target.matches('input[type=submit][id$="-duplicate"]')) {
             copyDuplicatedWeight(root, e.target);
             recalculate(root);
         } else if (e.target.matches('input[type=submit][id$="-addcriterion"]')) {
@@ -135,11 +177,14 @@ export const init = (name) => {
             scheduled = true;
             setTimeout(() => {
                 scheduled = false;
+                // Runs after the click handlers, so a duplicated criterion is enhanced with the copied weight.
+                enhanceSelects(root);
                 recalculate(root);
             }, 0);
         }
     });
     observer.observe(root, {childList: true, subtree: true});
 
+    enhanceSelects(root);
     recalculate(root);
 };

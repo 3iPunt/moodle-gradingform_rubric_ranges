@@ -96,7 +96,7 @@ final class backup_restore_test extends \advanced_testcase {
     public function test_backup_restore(): void {
         $this->resetAfterTest();
         $this->set_flags(true, true, true);
-        [$course, , , $controller, $assign] = $this->create_assign_with_rubric(null, ['C1' => 3, 'C2' => 1]);
+        [$course, , , $controller, $assign] = $this->create_assign_with_rubric(null, ['C1' => 100, 'C2' => 1]);
         $ids = $this->criterion_ids($controller);
         $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
         $validator = $this->create_validator($course);
@@ -116,7 +116,7 @@ final class backup_restore_test extends \advanced_testcase {
         [$newcontroller, $newcm] = $this->controller_of($newcourseid);
         $newids = $this->criterion_ids($newcontroller);
         $newdefinition = $newcontroller->get_definition(true);
-        $this->assertSame(3, $newdefinition->rubric_criteria[$newids['C1']]['weight']);
+        $this->assertSame(100, $newdefinition->rubric_criteria[$newids['C1']]['weight']);
         $this->assertSame(1, $newdefinition->rubric_criteria[$newids['C2']]['weight']);
 
         $newassign = new \assign(\context_module::instance($newcm->id), $newcm, get_course($newcourseid));
@@ -149,7 +149,7 @@ final class backup_restore_test extends \advanced_testcase {
         $nousersid = $this->backup_restore($course->id, false);
         [$nucontroller] = $this->controller_of($nousersid);
         $nudefinition = $nucontroller->get_definition(true);
-        $this->assertSame(['C1' => 3, 'C2' => 1], array_column($nudefinition->rubric_criteria, 'weight', 'description'));
+        $this->assertSame(['C1' => 100, 'C2' => 1], array_column($nudefinition->rubric_criteria, 'weight', 'description'));
         [$insql, $params] = $GLOBALS['DB']->get_in_or_equal(array_keys($nudefinition->rubric_criteria));
         $this->assertSame(0, validation_history::count_records_select("criterionid $insql", $params));
     }
